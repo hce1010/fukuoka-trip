@@ -1,0 +1,226 @@
+# fukuoka-trip
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>福岡自由行助手</title>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['"Zen Maru Gothic"', '"Noto Sans TC"', 'sans-serif'] },
+                    colors: { snoopy: { black: '#222', white: '#fff', yellow: '#FFCE00', red: '#E3342F' } },
+                    boxShadow: { 'comic': '3px 3px 0px 0px #222' }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { background-color: #f8f9fa; color: #222; -webkit-tap-highlight-color: transparent; }
+        .hide-scroll::-webkit-scrollbar { display: none; } .hide-scroll { -ms-overflow-style: none; scrollbar-width: none; }
+        .comic-box { background: white; border: 2px solid #222; border-radius: 14px; box-shadow: 3px 3px 0px 0px #222; transition: all 0.1s; }
+        .comic-box:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0px 0px #222; }
+        .note-paper { background-color: #fffde7; border-left: 4px solid #FFCE00; padding: 8px; font-size: 0.85rem; margin-top: 8px; border-radius: 4px; color: #5f370e; position: relative; }
+        .connector { position: absolute; left: 27px; top: 55px; bottom: -20px; width: 0; border-left: 2px dashed #cbd5e1; z-index: 0; }
+        .modal-enter-active, .modal-leave-active { transition: opacity 0.2s; } .modal-enter-from, .modal-leave-to { opacity: 0; }
+        .slide-up-enter-active { transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); } .slide-up-enter-from { transform: translateY(100%); }
+    </style>
+</head>
+<body class="pb-24 bg-gray-50">
+<div id="app" class="max-w-md mx-auto min-h-screen bg-white shadow-2xl relative flex flex-col overflow-hidden">
+    <!-- Header -->
+    <header class="sticky top-0 z-50 bg-white/95 backdrop-blur border-b-2 border-black px-4 py-3 flex justify-between items-center">
+        <div class="flex items-center gap-2">
+            <div class="w-10 h-10 bg-snoopy-black rounded-full flex items-center justify-center text-white text-2xl border-2 border-black"><i class="ph-fill ph-paw-print"></i></div>
+            <div><h1 class="font-bold text-lg leading-none">福岡自由行</h1><p class="text-[10px] text-gray-500 font-bold mt-0.5">Day {{ selectedDay }}</p></div>
+        </div>
+        <div class="flex gap-2">
+            <div class="border-2 border-black rounded-lg px-2 py-1 flex flex-col items-center bg-blue-50"><i class="ph-fill ph-sun text-snoopy-yellow"></i><span class="text-[10px] font-bold">{{ weather }}°C</span></div>
+            <button @click="currentTab='money'" class="w-9 h-9 bg-snoopy-yellow border-2 border-black rounded-full flex items-center justify-center relative shadow-sm active:scale-95"><i class="ph-bold ph-currency-yen"></i></button>
+        </div>
+    </header>
+
+    <!-- Main -->
+    <main class="flex-1 p-4 overflow-y-auto">
+        <!-- Itinerary -->
+        <div v-show="currentTab === 'itinerary'">
+            <div class="flex gap-2 overflow-x-auto pb-4 hide-scroll snap-x">
+                <button v-for="d in 6" :key="d" @click="selectedDay = d" :class="selectedDay === d ? 'bg-black text-white scale-105' : 'bg-white text-black border-black'" class="flex-shrink-0 snap-center w-14 h-16 border-2 rounded-xl flex flex-col items-center justify-center transition-all shadow-sm">
+                    <span class="text-[9px] opacity-70 font-bold">DAY</span><span class="text-xl font-bold font-mono">{{ d }}</span>
+                </button>
+            </div>
+            <div id="sortable-list" class="space-y-0 pb-24">
+                <div v-for="(item, index) in currentItinerary" :key="item.id" class="relative pb-8 group">
+                    <div v-if="index < currentItinerary.length - 1" class="connector"></div>
+                    <div class="comic-box p-3 bg-white relative z-10 cursor-pointer" @click="openDetail(item)">
+                        <div class="flex gap-3">
+                            <div class="drag-handle flex items-center justify-center text-gray-300 w-6 cursor-grab active:cursor-grabbing hover:text-black" @click.stop><i class="ph-bold ph-dots-six-vertical text-lg"></i></div>
+                            <div class="flex-1 min-w-0">
+                                <div class="flex justify-between items-start mb-1">
+                                    <div class="flex items-center gap-2 overflow-hidden"><span class="bg-black text-white text-xs font-bold px-1.5 py-0.5 rounded font-mono flex-shrink-0">{{ item.time }}</span><h3 class="font-bold text-lg leading-tight truncate">{{ item.title }}</h3></div>
+                                    <a :href="`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.title + ' 福岡')}`" target="_blank" @click.stop class="w-7 h-7 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center border border-blue-100 active:bg-blue-600 active:text-white transition-colors flex-shrink-0"><i class="ph-fill ph-navigation-arrow text-xs"></i></a>
+                                </div>
+                                <p class="text-xs text-gray-400 font-bold line-clamp-1 mb-1">{{ getSpotData(item.title).desc || '點擊查看詳細攻略' }}</p>
+                                <div class="flex gap-1 mb-2"><span v-if="item.hasRestroom" class="text-[9px] border border-blue-400 text-blue-500 px-1 rounded bg-blue-50 font-bold">WC</span></div>
+                                <div v-if="item.note" class="note-paper" @click.stop="openDetail(item, 'edit')"><i class="ph-fill ph-push-pin text-orange-400 absolute -top-1.5 -right-1 text-xs"></i><span class="font-bold text-orange-900 text-xs mr-1">Note:</span><span class="text-gray-800 whitespace-pre-wrap">{{ item.note }}</span></div>
+                                <div v-else @click.stop="openDetail(item, 'edit')" class="mt-1"><span class="text-[10px] text-gray-400 border border-dashed border-gray-300 rounded px-2 py-0.5 hover:border-black hover:text-black transition-colors">+ 新增筆記</span></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div v-if="index < currentItinerary.length - 1 && item.transport" class="relative z-20 ml-12 -mt-3 mb-1 pointer-events-none"><div class="inline-flex items-center gap-1 bg-gray-50 border border-gray-300 px-2 py-0.5 rounded-full text-[10px] font-bold text-gray-500 shadow-sm"><i class="ph-fill" :class="getTransportIcon(item.transport.type)"></i><span>{{ item.transport.text }}</span></div></div>
+                </div>
+                <button @click="addNewItem" class="w-full py-4 border-2 border-dashed border-gray-300 rounded-xl text-gray-400 font-bold hover:border-black hover:text-black flex items-center justify-center gap-2"><i class="ph-bold ph-plus-circle text-xl"></i> 新增行程</button>
+            </div>
+        </div>
+
+        <!-- Money -->
+        <div v-show="currentTab === 'money'" class="pb-24">
+            <div class="bg-snoopy-yellow border-b-2 border-black p-4 shadow-sm sticky -top-4 -mx-4 z-20 mb-4">
+                <div class="flex items-center gap-2 max-w-sm mx-auto">
+                    <div class="flex-1 relative"><span class="absolute top-1 left-2 text-[9px] font-bold text-yellow-900 opacity-60">JPY</span><input type="number" v-model="calcJPY" class="w-full border-2 border-black rounded-lg px-2 pt-4 pb-1 font-mono font-bold text-lg bg-white outline-none shadow-sm" placeholder="0"></div>
+                    <i class="ph-bold ph-arrows-left-right text-black/50"></i>
+                    <div class="flex-1 relative"><span class="absolute top-1 left-2 text-[9px] font-bold text-yellow-900 opacity-60">TWD</span><div class="w-full border-2 border-black/20 rounded-lg px-2 pt-4 pb-1 font-mono font-bold text-lg bg-white/50 text-gray-600 h-[52px] flex items-center">{{ Math.round(calcJPY * exchangeRate) }}</div></div>
+                </div>
+            </div>
+            <div class="bg-white border-2 border-gray-200 rounded-xl p-3 mb-4">
+                <div class="flex gap-2 mb-2">
+                    <input v-model="newExp.title" placeholder="品項" class="flex-[2] bg-gray-50 border border-gray-200 rounded px-2 py-2 text-sm font-bold outline-none focus:border-black">
+                    <input type="number" v-model="newExp.amount" placeholder="金額" class="flex-1 bg-gray-50 border border-gray-200 rounded px-2 py-2 text-sm text-center outline-none focus:border-black">
+                    <button @click="newExp.isJPY = !newExp.isJPY" class="px-2 border border-black rounded bg-gray-100 text-xs font-bold w-10">{{ newExp.isJPY ? '¥' : '$' }}</button>
+                </div>
+                <button @click="addExpense" class="w-full bg-black text-white rounded-lg py-3 font-bold text-sm shadow-comic">記一筆</button>
+            </div>
+            <div class="space-y-2"><div v-for="exp in expenses" :key="exp.id" class="flex justify-between items-center border-b border-dashed border-gray-200 pb-2"><div class="flex items-center gap-2"><span class="text-[9px] font-bold bg-gray-100 px-1.5 py-0.5 rounded text-gray-400">Day {{ exp.day }}</span><span class="font-bold text-sm">{{ exp.title }}</span></div><div class="flex items-center gap-3"><span class="text-xs text-gray-400 font-mono">{{ exp.isJPY ? '¥' : '$' }}{{ exp.amount }}</span><span class="font-bold font-mono text-sm">NT${{ formatMoney(convertToTWD(exp)) }}</span><button @click="removeExpense(exp.id)" class="text-gray-300 hover:text-red-500"><i class="ph-bold ph-trash"></i></button></div></div></div>
+        </div>
+
+        <!-- Phrases -->
+        <div v-show="currentTab === 'phrases'" class="pb-24">
+            <h2 class="font-bold text-lg mb-3 pl-2 border-l-4 border-snoopy-yellow">🇯🇵 旅遊日語 (80+)</h2>
+            <div class="flex gap-2 mb-4 overflow-x-auto pb-2 hide-scroll sticky top-0 bg-gray-50 z-10">
+                <button v-for="(list, cat) in phrases" :key="cat" @click="selectedCat = cat" :class="selectedCat === cat ? 'bg-black text-white shadow-md' : 'bg-white border border-gray-200 text-gray-500'" class="py-2 px-4 rounded-full text-xs font-bold transition-all whitespace-nowrap">{{ cat }}</button>
+            </div>
+            <div class="space-y-3">
+                <div v-for="(p, i) in phrases[selectedCat]" :key="i" class="bg-white border-l-4 border-black rounded-r-xl p-3 shadow-sm active:bg-gray-100" @click="copyText(p.ja)">
+                    <h3 class="font-bold text-gray-800 text-sm mb-1">{{ p.zh }}</h3>
+                    <p class="text-blue-600 font-bold text-lg leading-snug select-all">{{ p.ja }}</p>
+                    <div class="flex justify-between items-end mt-1"><p class="text-[10px] text-gray-400 font-mono tracking-wide">{{ p.ro }}</p><span class="text-[9px] text-gray-300 border border-gray-200 px-1 rounded">點擊複製</span></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Info -->
+        <div v-show="currentTab === 'info'" class="pb-24 space-y-4">
+            <div class="bg-yellow-50 border-2 border-yellow-400 rounded-xl p-4">
+                <h3 class="font-bold text-yellow-900 mb-2 flex items-center gap-2 text-sm"><i class="ph-fill ph-users"></i> 行程共用</h3>
+                <p class="text-xs text-yellow-800 mb-3">1. 點擊「複製」傳給旅伴。<br>2. 旅伴點「匯入」貼上代碼。</p>
+                <div class="flex gap-2"><button @click="copyData" class="flex-1 bg-yellow-400 border border-black rounded py-2 text-xs font-bold shadow-sm">複製代碼</button><button @click="showImport = true" class="flex-1 bg-white border border-black rounded py-2 text-xs font-bold shadow-sm">匯入行程</button></div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                 <div class="bg-white border-2 border-gray-200 rounded-xl p-3"><h4 class="font-bold text-sm text-red-500 mb-1">緊急電話</h4><p class="text-xs text-gray-600">警察 110 / 救護 119</p></div>
+                 <div class="bg-white border-2 border-gray-200 rounded-xl p-3"><h4 class="font-bold text-sm text-green-600 mb-1">退稅須知</h4><p class="text-xs text-gray-600">滿 5000 日圓可退稅</p></div>
+            </div>
+            <a href="https://www.visit-japan-web.digital.go.jp/zh-Hant/" target="_blank" class="block bg-white border-2 border-pink-200 rounded-xl p-3 flex items-center justify-between active:bg-pink-50">
+                <span class="font-bold text-pink-600 text-sm flex items-center gap-2"><i class="ph-fill ph-qr-code"></i> Visit Japan Web</span><i class="ph-bold ph-arrow-square-out text-pink-400"></i>
+            </a>
+        </div>
+    </main>
+
+    <!-- Nav -->
+    <nav class="fixed bottom-0 left-0 right-0 bg-white border-t-2 border-black z-40 px-6 py-2 pb-6 flex justify-between items-end max-w-md mx-auto">
+        <button @click="currentTab='itinerary'" :class="currentTab==='itinerary'?'text-black -translate-y-2':'text-gray-300'" class="flex flex-col items-center w-16 transition-all"><i class="ph-fill ph-list-dashes text-2xl"></i><span class="text-[10px] font-bold">行程</span></button>
+        <button @click="currentTab='money'" :class="currentTab==='money'?'text-black -translate-y-2':'text-gray-300'" class="flex flex-col items-center w-16 transition-all"><i class="ph-fill ph-currency-yen text-2xl"></i><span class="text-[10px] font-bold">記帳</span></button>
+        <button @click="currentTab='phrases'" :class="currentTab==='phrases'?'text-black -translate-y-2':'text-gray-300'" class="flex flex-col items-center w-16 transition-all"><i class="ph-fill ph-chat-centered-text text-2xl"></i><span class="text-[10px] font-bold">日語</span></button>
+        <button @click="currentTab='info'" :class="currentTab==='info'?'text-black -translate-y-2':'text-gray-300'" class="flex flex-col items-center w-16 transition-all"><i class="ph-fill ph-info text-2xl"></i><span class="text-[10px] font-bold">資訊</span></button>
+    </nav>
+
+    <!-- Modals -->
+    <div v-if="showDetail" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4 backdrop-blur-sm" @click.self="showDetail=false">
+        <div class="bg-white w-full max-w-sm rounded-t-2xl sm:rounded-2xl max-h-[90vh] overflow-y-auto shadow-2xl flex flex-col relative">
+            <div class="sticky top-0 bg-white z-20 border-b border-gray-100 p-4 flex justify-between items-center"><input v-model="tempItem.title" class="font-bold text-xl outline-none bg-transparent w-full" placeholder="地點名稱"><button @click="saveTempItem" class="bg-black text-white px-4 py-1.5 rounded-full text-sm font-bold shadow-md active:scale-95 ml-2 whitespace-nowrap">完成</button></div>
+            <div class="p-5 pb-10 space-y-6">
+                <div class="flex p-1 bg-gray-100 rounded-lg"><button @click="detailTab='guide'" :class="detailTab==='guide' ? 'bg-white shadow-sm font-bold text-black' : 'text-gray-400'" class="flex-1 py-2 rounded-md text-sm transition-all">攻略資訊</button><button @click="detailTab='edit'" :class="detailTab==='edit' ? 'bg-white shadow-sm font-bold text-black' : 'text-gray-400'" class="flex-1 py-2 rounded-md text-sm transition-all">編輯與筆記</button></div>
+                <div v-if="detailTab==='guide'" class="space-y-4">
+                    <div v-if="getSpotData(tempItem.title).desc"><div class="bg-blue-50 p-4 rounded-xl border border-blue-100"><h4 class="font-bold text-blue-900 mb-1 text-sm">特色</h4><p class="text-sm text-blue-800 leading-relaxed">{{ getSpotData(tempItem.title).desc }}</p></div><div class="bg-orange-50 p-4 rounded-xl border border-orange-100 mt-3"><h4 class="font-bold text-orange-900 mb-1 text-sm">必吃</h4><ul class="text-sm text-orange-800 list-disc list-inside"><li v-for="f in getSpotData(tempItem.title).food">{{ f }}</li></ul></div><div class="bg-green-50 p-4 rounded-xl border border-green-100 mt-3"><h4 class="font-bold text-green-900 mb-1 text-sm">小撇步</h4><p class="text-sm text-green-800">{{ getSpotData(tempItem.title).tips }}</p></div><a :href="`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(tempItem.title + ' 福岡')}`" target="_blank" class="block w-full bg-blue-600 text-white text-center py-3 rounded-xl font-bold shadow-md mt-4 active:scale-95">Google 導航</a></div>
+                    <div v-else class="text-center py-10 text-gray-400"><p class="text-sm">此地點無內建攻略，請自行探索！</p></div>
+                </div>
+                <div v-else class="space-y-4">
+                    <div class="bg-yellow-50 border border-yellow-200 rounded-xl p-3"><label class="text-xs font-bold text-yellow-800 flex items-center gap-1 mb-2">我的筆記</label><textarea v-model="tempItem.note" class="w-full bg-white border border-yellow-300 rounded-lg p-3 text-sm h-32 resize-none outline-none focus:ring-2 ring-yellow-200" placeholder="寫下必買清單、注意事項..."></textarea></div>
+                    <div class="bg-gray-50 border border-gray-200 rounded-xl p-3 space-y-3"><div class="flex items-center gap-2"><label class="text-xs font-bold text-gray-500 w-16">抵達時間</label><input type="time" v-model="tempItem.time" class="border rounded p-1 bg-white font-mono text-sm"></div><div><label class="text-xs font-bold text-gray-500 mb-1 block">前往下一站交通</label><div class="flex gap-2"><select v-model="tempItem.transportType" class="text-xs border rounded p-2 bg-white outline-none"><option value="walk">🚶 步行</option><option value="train">🚇 地鐵/JR</option><option value="bus">🚌 巴士</option><option value="ferry">⛴️ 渡輪</option></select><input v-model="tempItem.transportText" placeholder="例: 10分" class="flex-1 text-xs border rounded p-2 outline-none bg-white"></div></div><div class="flex items-center gap-2 pt-2"><input type="checkbox" v-model="tempItem.hasRestroom" class="w-4 h-4 accent-black"><label class="text-xs font-bold">有廁所</label></div></div>
+                    <button v-if="tempItem.id" @click="deleteItem" class="w-full text-red-500 font-bold py-3 text-sm bg-red-50 rounded-lg">刪除行程</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div v-if="showImport" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-0" @click.self="showImport=false"><div class="bg-white w-full max-w-sm rounded-xl p-5 shadow-2xl"><h3 class="font-bold mb-2">匯入行程</h3><textarea v-model="importCode" class="w-full h-24 border-2 border-gray-200 rounded p-2 text-xs mb-4 font-mono outline-none" placeholder="在此貼上代碼..."></textarea><button @click="importData" class="w-full bg-black text-white py-3 rounded-lg font-bold">確認匯入</button></div></div>
+</div>
+
+<script>
+    const { createApp, ref, computed, onMounted } = Vue;
+    const PHRASES = {
+        "基本禮貌": [{zh:"不好意思",ja:"すみません",ro:"Sumimasen"},{zh:"謝謝",ja:"ありがとうございます",ro:"Arigatou gozaimasu"},{zh:"是/好的",ja:"はい",ro:"Hai"},{zh:"不是",ja:"いいえ",ro:"Iie"},{zh:"我不懂日文",ja:"日本語がわかりません",ro:"Nihongo ga wakarimasen"},{zh:"請說慢一點",ja:"もっとゆっくり話してください",ro:"Motto yukkuri..."},{zh:"沒關係",ja:"大丈夫です",ro:"Daijoubu desu"},{zh:"請等一下",ja:"ちょっと待ってください",ro:"Chotto matte..."}],
+        "購物-詢問": [{zh:"多少錢?",ja:"いくらですか？",ro:"Ikura desuka?"},{zh:"有新的嗎?",ja:"新しいのはありますか？",ro:"Atarashii no wa?"},{zh:"有大一點的嗎?",ja:"大きいのはありますか？",ro:"Ookii no wa?"},{zh:"有其他顏色嗎?",ja:"他の色はありますか？",ro:"Hoka no iro wa?"},{zh:"可以試穿嗎?",ja:"試着できますか？",ro:"Shichaku dekimasuka?"},{zh:"我要找這個(給圖)",ja:"これを探しています",ro:"Kore wo sagashite..."}],
+        "購物-結帳": [{zh:"免稅嗎?",ja:"免税できますか？",ro:"Menzei dekimasuka?"},{zh:"可以用信用卡嗎?",ja:"カードは使えますか？",ro:"Kaado wa tsukaemasuka?"},{zh:"這是一起的",ja:"一緒にお願いします",ro:"Issho ni onegaishimasu"},{zh:"請分開結帳",ja:"別々でお願いします",ro:"Betsubetsu de..."},{zh:"我要袋子",ja:"袋をください",ro:"Fukuro wo kudasai"},{zh:"不用袋子",ja:"袋はいりません",ro:"Fukuro wa irimasen"}],
+        "餐廳-進店": [{zh:"兩位",ja:"二人です",ro:"Futari desu"},{zh:"三位",ja:"三人です",ro:"Sannin desu"},{zh:"四位",ja:"四人です",ro:"Yonin desu"},{zh:"有中文菜單嗎?",ja:"中国語のメニューはありますか？",ro:"Chuugokugo no menyu..."}],
+        "餐廳-點餐": [{zh:"請給我菜單",ja:"メニューをください",ro:"Menyu wo kudasai"},{zh:"點餐",ja:"注文お願いします",ro:"Chuumon onegaishimasu"},{zh:"我要這一個",ja:"これください",ro:"Kore kudasai"},{zh:"有推薦的嗎?",ja:"おすすめはありますか？",ro:"Osusume wa?"},{zh:"請給我水",ja:"お水をください",ro:"Omizu wo kudasai"}],
+        "餐廳-客製": [{zh:"我不吃蔥",ja:"ネギ抜きでお願いします",ro:"Negi nuki de"},{zh:"去冰",ja:"氷なしでお願いします",ro:"Koori nashi de"},{zh:"我有海鮮過敏",ja:"海鮮アレルギーがあります",ro:"Kaisen arerugii..."},{zh:"不要太辣",ja:"辛くしないでください",ro:"Karaku shinaide..."}],
+        "餐廳-結帳": [{zh:"結帳",ja:"お会計お願いします",ro:"Okaikei onegaishimasu"},{zh:"很好吃",ja:"おいしいです",ro:"Oishii desu"},{zh:"可以用PayPay嗎?",ja:"PayPay使えますか？",ro:"PayPay tsukaemasuka?"}],
+        "便利商店": [{zh:"我要這一個(指炸雞)",ja:"これください",ro:"Kore kudasai"},{zh:"要加熱",ja:"温めてください",ro:"Atatamete kudasai"},{zh:"請給我筷子",ja:"お箸をください",ro:"Ohashi wo kudasai"},{zh:"請給我湯匙",ja:"スプーンをください",ro:"Supuun wo kudasai"},{zh:"有肉包嗎?",ja:"肉まんはありますか？",ro:"Nikuman wa arimasuka?"}],
+        "藥妝店": [{zh:"有止痛藥嗎?",ja:"痛み止めはありますか？",ro:"Itamidome wa?"},{zh:"有感冒藥嗎?",ja:"風邪薬はありますか？",ro:"Kazegusuri wa?"},{zh:"有眼藥水嗎?",ja:"目薬はありますか？",ro:"Megusuri wa?"},{zh:"有OK蹦嗎?",ja:"絆創膏はありますか？",ro:"Bansoukou wa?"}],
+        "交通": [{zh:"車站在哪?",ja:"駅はどこですか？",ro:"Eki wa doko?"},{zh:"去博多嗎?",ja:"博多に行きますか？",ro:"Hakata ni ikimasuka?"},{zh:"這班車到天神嗎?",ja:"この電車は天神に行きますか？",ro:"Kono densha wa Tenjin..."},{zh:"請載我去這裡(計程車)",ja:"ここまでお願いします",ro:"Koko made onegaishimasu"}],
+        "緊急": [{zh:"我不舒服",ja:"具合が悪いです",ro:"Guai ga warui"},{zh:"廁所在哪?",ja:"トイレはどこですか？",ro:"Toire wa doko?"},{zh:"錢包不見了",ja:"財布をなくしました",ro:"Saifu wo nakushimashita"},{zh:"護照不見了",ja:"パスポートをなくしました",ro:"Pasupooto wo nakushimashita"}]
+    };
+    const SPOT_DATA = {"福岡機場":{desc:"離市區僅5分鐘地鐵，國內線航廈超好逛。",food:["伊都きんぐ(草莓銅鑼燒)","努努雞(冷炸雞)","明太子法國麵包"],tips:"回程建議預留2小時逛免稅店。"},"櫛田神社":{desc:"博多總守護神，必看巨大裝飾山笠。",food:["神社旁烤麻糬","川端紅豆湯"],tips:"必喝「靈泉鶴之井戶」的水保平安。"},"博多運河城":{desc:"運河貫穿的購物中心，每30分有水舞。",food:["拉麵競技場(5樓)","Moomin Stand"],tips:"晚上整點有3D光雕水舞秀。"},"門司港懷舊區":{desc:"大正時期洋風建築，復古浪漫。",food:["燒咖哩(必吃)","香蕉叩賣甜點"],tips:"跟香蕉人雕像合照！可搭船去對面唐戶市場。"},"能古島":{desc:"博多灣小島，船程10分，四季花海。",food:["能古島漢堡","甘夏橘霜淇淋"],tips:"建議租電動腳踏車環島。"},"大濠公園":{desc:"仿西湖水景公園，可踩天鵝船。",food:["Royal Garden Cafe","星巴克概念店"],tips:"走過橋到湖中間的浮島拍照最美。"},"福岡美術館":{desc:"公園內，戶外有草間彌生大南瓜。",food:["美術館2樓餐廳"],tips:"戶外南瓜免費拍。"},"太宰府天滿宮":{desc:"學問之神，本殿飛梅傳說。",food:["梅枝餅","一蘭拉麵(五角碗)"],tips:"參道星巴克必拍。"},"Lalaport福岡":{desc:"1:1實體鋼彈立像。",food:["九州美食廣場"],tips:"鋼彈整點會動。"},"天神地下街":{desc:"九州最大地下街，歐風設計。",food:["BAKE Cheese Tart","Ringo 蘋果派"],tips:"廁所設計超豪華，必去。"}};
+    const DEFAULT_ITINERARY = {1:[{id:1,time:'10:00',title:'福岡機場',transport:{type:'train',text:'地鐵11分'},note:'領網卡、買水。',hasRestroom:true},{id:2,time:'11:30',title:'東急STAY天神',transport:{type:'walk',text:'步行10分'},note:'寄放行李。',hasRestroom:true},{id:3,time:'13:00',title:'櫛田神社',transport:{type:'walk',text:'步行5分'},note:'喝靈泉水。',hasRestroom:true},{id:4,time:'14:30',title:'川端商店街',transport:{type:'walk',text:'步行10分'},note:'逛老店。',hasRestroom:false},{id:5,time:'18:00',title:'博多運河城',transport:null,note:'看水舞秀。',hasRestroom:true}],2:[{id:6,time:'09:00',title:'天神站',transport:{type:'train',text:'JR音速號'},note:'去門司港。',hasRestroom:true},{id:7,time:'10:30',title:'門司港懷舊區',transport:{type:'bus',text:'接駁車'},note:'拍香蕉人。',hasRestroom:true},{id:8,time:'16:00',title:'皿倉山',transport:null,note:'看夜景。',hasRestroom:true}],3:[{id:9,time:'09:30',title:'姪濱渡船場',transport:{type:'ferry',text:'渡輪'},note:'別遲到。',hasRestroom:true},{id:10,time:'10:00',title:'能古島',transport:{type:'bus',text:'巴士'},note:'看花海。',hasRestroom:true},{id:11,time:'15:00',title:'天神商圈',transport:null,note:'百貨採購。',hasRestroom:true}],4:[{id:12,time:'09:00',title:'大濠公園',transport:{type:'walk',text:'步行'},note:'踩天鵝船。',hasRestroom:true},{id:13,time:'11:00',title:'福岡美術館',transport:{type:'walk',text:'步行'},note:'看草間彌生。',hasRestroom:true},{id:14,time:'15:30',title:'天神地下街',transport:null,note:'最美廁所。',hasRestroom:true}],5:[{id:15,time:'10:00',title:'太宰府天滿宮',transport:{type:'bus',text:'社區巴士'},note:'吃梅枝餅。',hasRestroom:true},{id:16,time:'13:00',title:'竈門神社',transport:{type:'bus',text:'巴士+電車'},note:'結緣御守。',hasRestroom:true},{id:17,time:'16:00',title:'Lalaport福岡',transport:null,note:'看鋼彈。',hasRestroom:true}],6:[{id:18,time:'10:00',title:'天神商圈',transport:{type:'train',text:'地鐵'},note:'最後補貨。',hasRestroom:true},{id:19,time:'13:00',title:'福岡機場',transport:null,note:'早點去。',hasRestroom:true}]};
+
+    createApp({
+        setup() {
+            const currentTab=ref('itinerary'), selectedDay=ref(1), showDetail=ref(false), showImport=ref(false), detailTab=ref('guide'), tempItem=ref({}), importCode=ref(''), itinerary=ref({}), expenses=ref([]), selectedCat=ref('基本禮貌'), phrases=PHRASES, calcJPY=ref(''), exchangeRate=ref(0.215), newExp=ref({title:'',amount:'',isJPY:true}), weather=ref('--');
+            onMounted(()=>{ const d=localStorage.getItem('fuk_data_max'); if(d){const p=JSON.parse(d);itinerary.value=p.i||DEFAULT_ITINERARY;expenses.value=p.e||[];}else{itinerary.value=JSON.parse(JSON.stringify(DEFAULT_ITINERARY));} fetch('https://api.open-meteo.com/v1/forecast?latitude=33.59&longitude=130.40&current_weather=true').then(r=>r.json()).then(d=>weather.value=Math.round(d.current_weather.temperature)).catch(()=>weather.value=14); 
+            const el=document.getElementById('sortable-list'); if(el)Sortable.create(el,{handle:'.drag-handle',animation:150,onEnd:(evt)=>{const l=itinerary.value[selectedDay.value];const i=l.splice(evt.oldIndex,1)[0];l.splice(evt.newIndex,0,i);save();}});});
+            const save=()=>localStorage.setItem('fuk_data_max',JSON.stringify({i:itinerary.value,e:expenses.value}));
+            const currentItinerary=computed(()=>itinerary.value[selectedDay.value]||[]);
+            const openDetail=(item,tab='guide')=>{const hasGuide=!!getSpotData(item.title).desc;detailTab.value=(tab==='guide'&&!hasGuide)?'edit':tab;tempItem.value=JSON.parse(JSON.stringify(item));if(tempItem.value.transport){tempItem.value.transportType=tempItem.value.transport.type;tempItem.value.transportText=tempItem.value.transport.text;}else{tempItem.value.transportType='walk';tempItem.value.transportText='';}showDetail.value=true;};
+            const addNewItem=()=>{let nextTime='12:00';const l=itinerary.value[selectedDay.value];if(l&&l.length>0){const last=l[l.length-1].time.split(':');nextTime=`${String(Number(last[0])+1).padStart(2,'0')}:${last[1]}`;}tempItem.value={id:null,time:nextTime,title:'',hasRestroom:false,note:'',transportType:'walk',transportText:''};detailTab.value='edit';showDetail.value=true;};
+            const saveTempItem=()=>{if(!itinerary.value[selectedDay.value])itinerary.value[selectedDay.value]=[];const l=itinerary.value[selectedDay.value];const n={...tempItem.value,transport:tempItem.value.transportText?{type:tempItem.value.transportType,text:tempItem.value.transportText}:null};delete n.transportType;delete n.transportText;if(n.id){const idx=l.findIndex(i=>i.id===n.id);if(idx!==-1)l[idx]=n;}else{n.id=Date.now();l.push(n);}save();showDetail.value=false;};
+            const deleteItem=()=>{if(confirm('刪除?')){const l=itinerary.value[selectedDay.value];const idx=l.findIndex(i=>i.id===tempItem.value.id);l.splice(idx,1);save();showDetail.value=false;}};
+            const getSpotData=(t)=>{const k=Object.keys(SPOT_DATA).find(k=>t.includes(k));return SPOT_DATA[k]||{};};
+            const totalExpense=computed(()=>expenses.value.reduce((s,e)=>s+(e.isJPY?Math.round(e.amount*exchangeRate.value):e.amount),0));
+            const convertToTWD=(e)=>Math.round(e.isJPY?e.amount*exchangeRate.value:e.amount);
+            const formatMoney=(v)=>v.toString().replace(/\B(?=(\d{3})+(?!\d))/g,",");
+            const addExpense=()=>{if(newExp.value.title&&newExp.value.amount){expenses.value.unshift({id:Date.now(),day:selectedDay.value,...newExp.value});newExp.value={title:'',amount:'',isJPY:true};save();}};
+            const removeExpense=(id)=>{expenses.value=expenses.value.filter(e=>e.id!==id);save();};
+            const copyData=()=>{navigator.clipboard.writeText(JSON.stringify({i:itinerary.value,e:expenses.value}));alert('已複製代碼！');};
+            const importData=()=>{try{const p=JSON.parse(importCode.value);if(p.i){itinerary.value=p.i;expenses.value=p.e||[];save();showImport.value=false;alert('匯入成功！');}}catch(e){alert('代碼錯誤');}};
+            const copyText=(t)=>{navigator.clipboard.writeText(t);alert('已複製: '+t);};
+            const getTransportIcon=(t)=>({train:'ph-train',bus:'ph-bus',walk:'ph-person-simple-walk',ferry:'ph-boat'}[t]||'ph-arrow-right');
+            return {currentTab,selectedDay,showDetail,showImport,tempItem,importCode,currentItinerary,phrases,selectedCat,detailTab,expenses,newExp,calcJPY,exchangeRate,totalExpense,weather,openDetail,addNewItem,saveTempItem,deleteItem,getSpotData,addExpense,removeExpense,formatMoney,convertToTWD,copyData,importData,getTransportIcon,copyText};
+        }
+    }).mount('#app');
+</script>
+</body>
+</html>
+
+步驟 2：貼上程式碼
+ * 貼上：把複製的程式碼貼到下面的大框框裡。
+ * Commit changes：
+   * 滾動到頁面最下面。
+   * 點擊綠色的按鈕 「Commit changes」。
+   * （如果跳出確認視窗，再點一次 Commit changes）。
+步驟 3：開啟網站 (這是最後一步了！)
+ * 點擊上方選單的 「Settings」 (在最右邊)。
+ * 在左側選單找到 「Pages」 (在 Code and automation 區塊下)。
+ * 在 「Build and deployment」 區域：
+   * 把 Source 下面的選單（預設是 None）改成 main。
+   * 點擊旁邊的 「Save」 按鈕。
+ * 等待 1-2 分鐘（重新整理頁面）。
+ * 這時候頁面上方會出現一個網址，類似 https://你的帳號.github.io/fukuoka-trip/。
+那個網址就是你的 App！
+把那個網址傳給旅伴，或是自己打開並加入主畫面，一切就大功告成了！
+快去試試看，這次絕對不會有問題！ 💪
+
